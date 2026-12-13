@@ -36,20 +36,22 @@ public class RecordRecoveryService {
     private final EventSchemaValidator validator;
     private final KafkaTemplate<String, String> kafka;
     private final MeterRegistry metrics;
+    private final ConsumerLagObserver lagObserver;
     private final Sleeper sleeper;
 
     @Autowired
     public RecordRecoveryService(ObjectMapper mapper, EventSchemaValidator validator, KafkaTemplate<String, String> kafka,
-            MeterRegistry metrics) {
-        this(mapper, validator, kafka, metrics, Thread::sleep);
+            MeterRegistry metrics, ConsumerLagObserver lagObserver) {
+        this(mapper, validator, kafka, metrics, lagObserver, Thread::sleep);
     }
 
     RecordRecoveryService(ObjectMapper mapper, EventSchemaValidator validator, KafkaTemplate<String, String> kafka,
-            MeterRegistry metrics, Sleeper sleeper) {
+            MeterRegistry metrics, ConsumerLagObserver lagObserver, Sleeper sleeper) {
         this.mapper = mapper;
         this.validator = validator;
         this.kafka = kafka;
         this.metrics = metrics;
+        this.lagObserver = lagObserver;
         this.sleeper = sleeper;
     }
 
@@ -117,6 +119,7 @@ public class RecordRecoveryService {
             String group, Effect effect) {
         TopicPartition partition = new TopicPartition(record.topic(), record.partition());
         try {
+            lagObserver.observe(consumer, group);
             process(record, group, effect);
             consumer.commitSync(Map.of(partition, new OffsetAndMetadata(record.offset() + 1)));
         } catch (RuntimeException exception) {

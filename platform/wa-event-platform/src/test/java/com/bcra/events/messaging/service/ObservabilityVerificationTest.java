@@ -47,11 +47,11 @@ class ObservabilityVerificationTest {
         Mockito.when(kafka.send(Mockito.any(ProducerRecord.class)))
                 .thenReturn(success, failure, CompletableFuture.completedFuture(null));
         EventProducerService producer = new EventProducerService(new EventSchemaValidator(mapper), kafka, metrics);
-        RecordRecoveryService recovery =
-                new RecordRecoveryService(mapper, new EventSchemaValidator(mapper), kafka, metrics, millis -> { });
         ObservabilityProperties properties = new ObservabilityProperties();
         properties.setLagAlertThreshold(100);
         ConsumerLagObserver lagObserver = new ConsumerLagObserver(metrics, properties);
+        RecordRecoveryService recovery = new RecordRecoveryService(
+                mapper, new EventSchemaValidator(mapper), kafka, metrics, lagObserver, millis -> { });
 
         ListAppender<ILoggingEvent> producerLogs = attachAppender(EventProducerService.class);
         ListAppender<ILoggingEvent> recoveryLogs = attachAppender(RecordRecoveryService.class);
@@ -75,21 +75,19 @@ class ObservabilityVerificationTest {
         for (String name : new String[] {"correlationId", "eventType", "eventVersion"}) {
             record.headers().add(name, event.path(name).asText().getBytes(StandardCharsets.UTF_8));
         }
-        AtomicInteger attempts = new AtomicInteger();
-        recovery.process(record, "verification", value -> {
-            observedCorrelation.set(org.slf4j.MDC.get("correlationId"));
-            if (attempts.incrementAndGet() == 1) {
-                throw new IllegalStateException("transient");
-            }
-        });
-
         TopicPartition partition = new TopicPartition("wa.message.received.v1", 0);
         @SuppressWarnings("unchecked")
         Consumer<String, byte[]> consumer = Mockito.mock(Consumer.class);
         Mockito.when(consumer.assignment()).thenReturn(Set.of(partition));
         Mockito.when(consumer.position(partition)).thenReturn(8L);
         Mockito.when(consumer.endOffsets(Set.of(partition))).thenReturn(Map.of(partition, 10L));
-        lagObserver.observe(consumer, "verification");
+        AtomicInteger attempts = new AtomicInteger();
+        recovery.processAndCommit(consumer, record, "verification", value -> {
+            observedCorrelation.set(org.slf4j.MDC.get("correlationId"));
+            if (attempts.incrementAndGet() == 1) {
+                throw new IllegalStateException("transient");
+            }
+        });
 
         assertThat(observedCorrelation.get()).isEqualTo(correlationId);
         assertThat(org.slf4j.MDC.get("correlationId")).isNull();
@@ -115,8 +113,9 @@ class ObservabilityVerificationTest {
         KafkaTemplate<String, String> kafka = Mockito.mock(KafkaTemplate.class);
         Mockito.when(kafka.send(Mockito.any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("dlq-unavailable")));
-        RecordRecoveryService recovery =
-                new RecordRecoveryService(mapper, new EventSchemaValidator(mapper), kafka, metrics, millis -> { });
+        ConsumerLagObserver lagObserver = new ConsumerLagObserver(metrics, new ObservabilityProperties());
+        RecordRecoveryService recovery = new RecordRecoveryService(
+                mapper, new EventSchemaValidator(mapper), kafka, metrics, lagObserver, millis -> { });
 
         assertThatThrownBy(() -> recovery.process(
                 new ConsumerRecord<>("wa.message.received.v1", 0, 2, "key", new byte[] {1}),

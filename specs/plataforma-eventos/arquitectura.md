@@ -1,0 +1,44 @@
+# Arquitectura de la plataforma de eventos
+
+## Alcance y límites
+
+La plataforma `wa-event-platform` vive en `platform/wa-event-platform/`, usa Maven `com.bcra` y paquete `com.bcra.events`; los contratos y catálogo se publican en `shared/contracts/events/`. La [especificación](spec.md) define los cuatro topics, responsabilidades y políticas del piloto. La plataforma configura y verifica el transporte; no implementa la conversación, los webhooks ni las reglas del banco. Gateway y orquestador integran sus propios productores y consumidores por contratos publicados, sin dependencia de código entre componentes.
+
+## Topología y configuración
+
+Local: Kafka KRaft de un nodo, tres particiones por topic, replicación 1, listener de host inicialmente `localhost:9092` configurable y listener interno separado para contenedores. Los nombres anunciados deben ser alcanzables desde cada red. El nodo único no ofrece alta disponibilidad. Configurar limpieza por tiempo: siete días para los tres topics operativos y treinta para DLQ; parametrizar y validar capacidad, privacidad y recuperación antes de producción. En el piloto compartido, infraestructura valida nodos, replicación y disponibilidad antes del despliegue; no trasladar los valores locales como garantía de disponibilidad.
+
+Declarar los cuatro topics de la especificación mediante administración de Kafka y documentar nombre, productores, grupos consumidores, particiones, replicación, retención y ACL en `shared/contracts/events/topics.md`. El número de particiones es estable durante la vida de una versión: incrementarlo cambia la asignación de claves y puede romper el orden; una migración requiere coordinación y drenaje o una nueva versión. Prohibir autocreación accidental de topics en ambientes compartidos.
+
+## Contratos y validación
+
+Distribuir JSON Schema versionado en `shared/contracts/events/`, con pruebas de compatibilidad y validadores en CI como alternativa a un registro central. El sobre estricto contiene `eventId` UUID estable, `eventType`, `eventVersion`, `occurredAt` UTC, `correlationId`, `conversationId`, `messageId` y `payload`; `additionalProperties: false`. La clave Kafka coincide con `conversationId`, y los headers `correlationId`, `eventType` y `eventVersion` coinciden con el sobre. El productor valida antes de publicar y rechaza el evento inválido; el consumidor valida bytes, esquema, clave y headers antes de procesar. JSON inválido o inconsistente va a DLQ sin reintentos de negocio.
+
+Los payloads y sus restricciones de `received`, `ready-to-send` y `status` requieren acuerdo entre gateway y orquestador; no hay datos suficientes para declarar esquemas de producción completos. El equipo debe acordarlos y publicar ejemplos válidos e inválidos antes de integrar o dar por terminado el contrato. La DLQ debe conservar el registro original, incluso bytes no interpretables, y metadatos sanitizados de topic, partición, offset, grupo, error e intentos; definir su esquema y límites de tamaño sin exigir que el original sea JSON válido. Evitar datos personales innecesarios y restringir acceso y retención.
+
+Los cambios incompatibles requieren versión de esquema y topic nuevos, convivencia y migración coordinada. Un campo opcional en esquema estricto solo mantiene versión si primero se despliegan consumidores que lo admitan; verificar compatibilidad real con las versiones desplegadas.
+
+## Publicación, consumo y recuperación
+
+Productores con `acks=all`, `enable.idempotence=true`, clave `conversationId` y confirmación de envío o manejo explícito de fallo. Consumidores con grupo propio por componente, concurrencia no mayor a las particiones, sin procesamiento concurrente dentro de una partición; confirmar por registro después del efecto durable. En transacciones Kafka, consumidores usan `read_committed`. La idempotencia del productor no reemplaza la del consumidor: cada consumidor registra `(grupo, eventId)` con restricción única en la misma transacción que su efecto local; efectos externos requieren clave idempotente propia o mecanismo equivalente. Conservar el registro al menos durante la ventana efectiva de reproceso.
+
+Para preservar orden durante fallos se eligen reintentos bloqueantes por partición, no retry topics que permitan adelantar registros: cuatro intentos en total, esperas de 1, 5 y 30 segundos, configuradas explícitamente. Errores permanentes se derivan directamente a `wa.message.dlq.v1`. La publicación a DLQ debe confirmarse antes de confirmar el offset original; si falla, mantenerlo pendiente, reintentar la recuperación y alertar. Una caída entre publicación y confirmación puede duplicar la entrada de DLQ: soporte debe identificar duplicados por origen y `eventId` cuando exista.
+
+Tras la derivación puede continuar la partición; un reproceso posterior no preserva el orden de efectos. El consumidor que precise orden estricto debe bloquear duraderamente esa conversación hasta resolverla. Reproceso solo por soporte autorizado, tras diagnóstico y corrección; auditar actor, origen, resultado e intento, preservar identificadores, validar y aplicar deduplicación. No reprocesar automáticamente entradas inválidas ni efectos ya aplicados. El procedimiento operativo debe contemplar permisos, datos sensibles y qué hacer cuando los identificadores no pueden extraerse de bytes inválidos.
+
+## Seguridad y observabilidad
+
+En ambientes compartidos: TLS en tránsito, SASL, secretos desde gestor externo, identidades por componente y ACL de mínimo privilegio para topics, grupos y administración según la tabla de la especificación. La infraestructura de recuperación requiere autorización explícita para escribir DLQ; soporte tiene acceso controlado y auditado. Local puede operar aislado sin TLS/SASL y no representa la configuración compartida. No registrar payloads, secretos o PII innecesaria; evitar deserialización polimórfica arbitraria.
+
+Exponer Actuator `health`, `info`, `prometheus` y métricas de throughput, errores, reintentos y DLQ; obtener lag por grupo y partición desde métricas del consumidor o exportador de Kafka. Propagar `correlationId` en headers y MDC, limpiando MDC al terminar cada registro; logs estructurados y trazas enlazables sin usar identificadores de alta cardinalidad como etiquetas de métricas. Alertar, como mínimo, fallas de publicación a DLQ y lag sostenido; umbrales operativos se calibran por ambiente.
+
+## Plan de implementación
+
+- Crear la base Maven Wrapper, Java 21 y Spring Boot 3 en `platform/wa-event-platform/`: `pom.xml`, `mvnw`, `mvnw.cmd`, `.mvn/wrapper/`, configuración main/test, clase principal en `src/main/java/com/bcra/events/`, contrato de errores en `exception/`, README y `.gitignore`. Usar Spring Kafka, Actuator, Micrometer, Lombok, MapStruct, JaCoCo y solo dependencias necesarias; versiones de terceros centralizadas. Agregar `scripts/verify_java.py` si no existe.
+- En `src/main/java/com/bcra/events/`, separar `config/` para topics, conexiones y observabilidad; `contract/service/` y `contract/dto/` para validación y representación del sobre; `messaging/service/` para publicación y recuperación; y, si la prueba de idempotencia usa persistencia, `verification/{service,repository,entity}/` para su efecto y registro transaccional. Los adaptadores de prueba y sus datos no son lógica de negocio ni API de producción. Los mappers Entity/DTO necesarios van en el subpaquete `mapper/` del módulo correspondiente. No crear capas vacías.
+- Publicar `shared/contracts/events/topics.md`, esquemas acordados y ejemplos de contrato; documentar configuración y operación en `shared/contracts/wa-event-platform/handoff.md`. Crear Dockerfile en la carpeta del componente y configuración local KRaft; no almacenar credenciales en el repositorio.
+- No se define API de negocio HTTP. Actuator es interfaz operativa y debe restringirse por ambiente. Si se incorpora una API HTTP futura, usar `/api/v1/`, capas MVC y el contrato común de errores `code`, `message`, `details`, `timestamp` (400, 404, 409 y 500 según el caso), sin detalles internos.
+
+## Verificación y dependencias
+
+Con Testcontainers Kafka KRaft y esperas acotadas: verificar orden de una conversación, reentrega con un solo efecto transaccional, cuatro intentos y bloqueo de partición, derivación inmediata de inválidos, confirmación fallida de DLQ sin avance de offset y recuperación posterior. Comprobar rechazo previo a publicación, coherencia de clave y headers, reproceso autorizado y observabilidad de lag, errores y correlación. Probar permisos TLS/SASL y ACL en un entorno compartido representativo. Ejecutar `./mvnw -q -B verify` en el componente, con JaCoCo de al menos 80 %, y la verificación del repositorio. Los payloads acordados y la topología compartida son dependencias explícitas para la integración y el despliegue, respectivamente.

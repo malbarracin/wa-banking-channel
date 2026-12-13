@@ -12,6 +12,7 @@ import com.bcra.events.contract.service.EventSchemaValidator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,7 +27,9 @@ class EventProducerServiceTest {
     private final ObjectMapper mapper = new ObjectMapper();
     @SuppressWarnings("unchecked")
     private final KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
-    private final EventProducerService producer = new EventProducerService(new EventSchemaValidator(mapper), kafka);
+    private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+    private final EventProducerService producer = new EventProducerService(new EventSchemaValidator(mapper), kafka,
+            metrics);
 
     @Test
     @DisplayName("Publishes a valid event with matching key and headers")
@@ -44,6 +47,31 @@ class EventProducerServiceTest {
             assertThat(new String(record.headers().lastHeader(header).value(), StandardCharsets.UTF_8))
                     .isEqualTo(event.path(header).asText());
         }
+    }
+
+    @Test
+    @DisplayName("Counts acknowledged and failed publications")
+    void countsPublicationResults() throws Exception {
+        CompletableFuture<org.springframework.kafka.support.SendResult<String, String>> success = new CompletableFuture<>();
+        CompletableFuture<org.springframework.kafka.support.SendResult<String, String>> failure = new CompletableFuture<>();
+        when(kafka.send(any(ProducerRecord.class))).thenReturn(success, failure);
+        producer.publish(example("valid"));
+        producer.publish(example("valid"));
+        success.complete(null);
+        failure.completeExceptionally(new IllegalStateException("sensitive details"));
+        assertThat(metrics.get("events.publish").tag("result", "success").counter().count()).isEqualTo(1);
+        assertThat(metrics.get("events.publish").tag("result", "error").counter().count()).isEqualTo(1);
+        assertThat(org.slf4j.MDC.get("correlationId")).isNull();
+    }
+
+    @Test
+    @DisplayName("Counts synchronous publication failures and clears correlation")
+    void countsSynchronousFailure() throws Exception {
+        when(kafka.send(any(ProducerRecord.class))).thenThrow(new IllegalStateException("failure"));
+        JsonNode event = example("valid");
+        assertThatThrownBy(() -> producer.publish(event)).isInstanceOf(IllegalStateException.class);
+        assertThat(metrics.get("events.publish").tag("result", "error").counter().count()).isEqualTo(1);
+        assertThat(org.slf4j.MDC.get("correlationId")).isNull();
     }
 
     @Test

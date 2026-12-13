@@ -1,0 +1,9 @@
+{
+  "originalBase64": "/wA=",
+  "sourceTopic": "wa.message.received.v1",
+  "sourcePartition": 0,
+  "sourceOffset": 42,
+  "consumerGroup": "orchestrator",
+  "errorCode": "INVALID_EVENT",
+  "attempts": 0
+}

@@ -128,6 +128,19 @@ class RecordRecoveryServiceTest {
     }
 
     @Test
+    @DisplayName("Un registro que supera el límite de DLQ no publica ni confirma el offset")
+    void oversizedRecordLeavesOffsetPending() {
+        @SuppressWarnings("unchecked")
+        Consumer<String, byte[]> consumer = mock(Consumer.class);
+        ConsumerRecord<String, byte[]> record = new ConsumerRecord<>("source", 0, 2, "key", new byte[1_048_579]);
+        assertThatThrownBy(() -> recovery.processAndCommit(consumer, record, "group", event -> { }))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("contract limit");
+        verify(kafka, never()).send(any(ProducerRecord.class));
+        verify(consumer).seek(new TopicPartition("source", 0), 2);
+        verify(consumer, never()).commitSync(anyMap());
+    }
+
+    @Test
     @DisplayName("Confirma el offset solo tras la confirmación de DLQ")
     void commitsAfterDlqAcknowledgement() {
         CompletableFuture<org.springframework.kafka.support.SendResult<String, String>> ack = new CompletableFuture<>();

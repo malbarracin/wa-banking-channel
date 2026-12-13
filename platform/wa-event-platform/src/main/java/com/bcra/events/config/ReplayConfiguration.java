@@ -50,9 +50,17 @@ public class ReplayConfiguration {
 
     @Bean
     @ConditionalOnProperty(prefix = "events.replay", name = "enabled", havingValue = "true")
-    Flyway replayFlyway(DataSource replayDataSource) {
+    Flyway replayFlyway(ReplayProperties properties) {
+        ReplayProperties.Datasource runtime = properties.getDatasource();
+        ReplayProperties.Datasource migration = properties.getMigration();
+        requireConfigured(runtime.getUrl(), "events.replay.datasource.url");
+        requireConfigured(migration.getUsername(), "events.replay.migration.username");
+        requireConfigured(migration.getPassword(), "events.replay.migration.password");
+        if (migration.getUsername().equals(runtime.getUsername())) {
+            throw new IllegalStateException("Migration and runtime database users must differ");
+        }
         Flyway flyway = Flyway.configure()
-                .dataSource(replayDataSource)
+                .dataSource(runtime.getUrl(), migration.getUsername(), migration.getPassword())
                 .locations("classpath:db/replay")
                 .load();
         flyway.migrate();
@@ -67,7 +75,18 @@ public class ReplayConfiguration {
 
     @Bean
     @ConditionalOnProperty(prefix = "events.replay", name = "enabled", havingValue = "true")
-    ReplayAuditRepository replayAuditRepository(JdbcTemplate replayJdbcTemplate) {
+    ReplayAuditRepository replayAuditRepository(JdbcTemplate replayJdbcTemplate, Flyway replayFlyway) {
+        Boolean safe = replayJdbcTemplate.queryForObject("SELECT "
+                + "has_table_privilege(current_user, 'replay_audit', 'INSERT') AND "
+                + "NOT has_table_privilege(current_user, 'replay_audit', 'UPDATE') AND "
+                + "NOT has_table_privilege(current_user, 'replay_audit', 'DELETE') AND "
+                + "NOT has_table_privilege(current_user, 'replay_audit', 'TRUNCATE') AND "
+                + "NOT has_table_privilege(current_user, 'replay_audit', 'TRIGGER') AND "
+                + "NOT pg_has_role(current_user, (SELECT relowner FROM pg_class "
+                + "WHERE oid = 'replay_audit'::regclass), 'MEMBER')", Boolean.class);
+        if (!Boolean.TRUE.equals(safe)) {
+            throw new IllegalStateException("Runtime role must only insert replay audit entries and not own the table");
+        }
         return new JdbcReplayAuditRepository(replayJdbcTemplate);
     }
 

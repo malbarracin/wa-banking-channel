@@ -31,7 +31,7 @@ class ReplayConfigurationTest {
         DataSource dataSource = configuration.replayDataSource(properties());
         new ResourceDatabasePopulator(new ClassPathResource("db/replay/V1__replay_audit.sql")).execute(dataSource);
         JdbcTemplate jdbc = configuration.replayJdbcTemplate(dataSource);
-        ReplayAuditRepository audit = configuration.replayAuditRepository(jdbc);
+        ReplayAuditRepository audit = new com.bcra.events.messaging.repository.JdbcReplayAuditRepository(jdbc);
 
         audit.append(new ReplayAuditEntry(
                 Instant.parse("2026-12-13T20:00:00Z"),
@@ -98,6 +98,32 @@ class ReplayConfigurationTest {
                 .hasMessageContaining("audience");
     }
 
+    @Test
+    @DisplayName("Exige usuario de migración distinto del de ejecución")
+    void rejectsSameMigrationAndRuntimeUser() {
+        ReplayProperties properties = properties();
+        properties.getMigration().setUsername(properties.getDatasource().getUsername());
+        properties.getMigration().setPassword("migration-secret");
+        assertThatThrownBy(() -> configuration.replayFlyway(properties))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("must differ");
+    }
+
+    @Test
+    @DisplayName("El repositorio de verificación usa el mismo JdbcTemplate que la auditoría")
+    void verificationRepositorySharesReplayJdbcTemplate() {
+        DataSource dataSource = configuration.replayDataSource(properties());
+        new ResourceDatabasePopulator(
+                new ClassPathResource("db/replay/V1__replay_audit.sql"),
+                new ClassPathResource("db/replay/V2__verification_effect.sql")).execute(dataSource);
+        JdbcTemplate jdbc = configuration.replayJdbcTemplate(dataSource);
+        var repository = configuration.verificationRepository(jdbc, null);
+        repository.apply("verification", "event-shared", "conv-shared");
+        assertThat(jdbc.queryForObject(
+                "select count(*) from verification_effect where event_id = ?", Integer.class, "event-shared"))
+                .isEqualTo(1);
+    }
+
     private static ReplayProperties properties() {
         ReplayProperties properties = new ReplayProperties();
         properties.setEnabled(true);
@@ -108,6 +134,8 @@ class ReplayConfigurationTest {
                 + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
         properties.getDatasource().setUsername("sa");
         properties.getDatasource().setPassword("");
+        properties.getMigration().setUsername("flyway");
+        properties.getMigration().setPassword("flyway-secret");
         return properties;
     }
 }

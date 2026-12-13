@@ -25,7 +25,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 
@@ -49,11 +51,10 @@ class VerificationEmbeddedKafkaTest {
         String group = UUID.randomUUID().toString();
         Path database = Files.createTempDirectory("verification-embedded-").resolve("effects");
         JdbcDataSource dataSource = new JdbcDataSource();
-        dataSource.setURL("jdbc:h2:file:" + database.toAbsolutePath());
+        dataSource.setURL("jdbc:h2:file:" + database.toAbsolutePath() + ";MODE=PostgreSQL");
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
-        jdbc.execute("CREATE TABLE verification_effect (sequence_id BIGINT GENERATED ALWAYS AS IDENTITY, "
-                + "consumer_group VARCHAR(100) NOT NULL, event_id VARCHAR(36) NOT NULL, "
-                + "conversation_id VARCHAR(200) NOT NULL, UNIQUE (consumer_group, event_id))");
+        new ResourceDatabasePopulator(new ClassPathResource("db/replay/V2__verification_effect.sql"))
+                .execute(dataSource);
         VerificationRepository repository = new VerificationRepository(jdbc);
         Map<String, Object> properties = Map.of(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, broker.getBrokersAsString(),
                 ConsumerConfig.GROUP_ID_CONFIG, group, ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false,

@@ -30,6 +30,9 @@ events:
       url: ${REPLAY_DATASOURCE_URL:}
       username: ${REPLAY_DATASOURCE_USERNAME:}
       password: ${REPLAY_DATASOURCE_PASSWORD:}
+    migration:
+      username: ${REPLAY_MIGRATION_USERNAME:}
+      password: ${REPLAY_MIGRATION_PASSWORD:}
 server:
   port: ${SERVER_PORT:8080}
   error:

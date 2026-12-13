@@ -32,6 +32,12 @@ aplica el efecto idempotente del consumidor de verificación en la base configur
 `REPLAY_VERIFICATION_GROUP` con su grupo; se rechazan registros de otros grupos. Esta acción no reprocesa los
 efectos de gateway u orquestador: cada consumidor debe aportar su propia integración de reproceso e idempotencia.
 
+Las migraciones usan `REPLAY_MIGRATION_USERNAME` y `REPLAY_MIGRATION_PASSWORD`, distintos de las credenciales
+de ejecución. Un administrador debe conceder al rol de ejecución INSERT sobre `replay_audit` y USAGE sobre
+`replay_audit_id_seq`, sin UPDATE, DELETE, TRUNCATE, TRIGGER ni pertenencia al rol propietario. También necesita
+los permisos correspondientes para `verification_effect`. El servicio comprueba los privilegios efectivos de
+la auditoría al iniciar y rechaza una configuración insegura. Las credenciales se suministran por separado.
+
 Para iniciar el broker local KRaft: `docker compose -f compose.kafka.yml up -d`. El puerto se publica únicamente en `127.0.0.1`; el listener para la máquina usa `localhost:9092`. `KAFKA_HOST_ADDRESS` cambia la dirección anunciada y `KAFKA_HOST_PORT` el puerto publicado, sin cambiar la interfaz local. Los contenedores en la misma red usan `kafka:9094`. Es un nodo sin alta disponibilidad y solo para desarrollo local.
 
 El servicio usa `KAFKA_BOOTSTRAP_SERVERS` (por defecto `localhost:9092`). `KAFKA_TOPIC_PARTITIONS` y `KAFKA_TOPIC_REPLICATION_FACTOR` definen las particiones y réplicas al crear topics (por defecto 3 y 1). `KAFKA_OPERATIONAL_RETENTION_MS` y `KAFKA_DLQ_RETENTION_MS` definen las retenciones en milisegundos (7 y 30 días por defecto). Los cambios de particiones requieren una migración coordinada. Validar retención, capacidad y privacidad antes de producción.

@@ -29,6 +29,7 @@ public class RecordRecoveryService {
     private static final Logger LOG = LoggerFactory.getLogger(RecordRecoveryService.class);
     private static final long[] DELAYS = {1000, 5000, 30000};
     private static final String DLQ = "wa.message.dlq.v1";
+    private static final int MAX_ORIGINAL_BASE64_LENGTH = 1_398_104;
     private final ObjectMapper mapper;
     private final EventSchemaValidator validator;
     private final KafkaTemplate<String, String> kafka;
@@ -99,6 +100,11 @@ public class RecordRecoveryService {
     }
 
     private void publishDeadLetter(ConsumerRecord<String, byte[]> record, String group, String error, int attempts) {
+        long encodedLength = 4L * ((record.value().length + 2L) / 3L);
+        if (encodedLength > MAX_ORIGINAL_BASE64_LENGTH) {
+            LOG.error("DLQ record exceeds contract limit; source offset remains pending");
+            throw new IllegalStateException("DLQ record exceeds contract limit");
+        }
         ObjectNode body = mapper.createObjectNode();
         body.put("originalBase64", Base64.getEncoder().encodeToString(record.value()));
         body.put("sourceTopic", record.topic());

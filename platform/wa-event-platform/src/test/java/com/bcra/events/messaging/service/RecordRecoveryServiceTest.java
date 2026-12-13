@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,8 +38,10 @@ class RecordRecoveryServiceTest {
     private final EventSchemaValidator validator = new EventSchemaValidator(mapper);
     @SuppressWarnings("unchecked")
     private final KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+    private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
     private final List<Long> delays = new ArrayList<>();
-    private final RecordRecoveryService recovery = new RecordRecoveryService(mapper, validator, kafka, delays::add);
+    private final RecordRecoveryService recovery =
+            new RecordRecoveryService(mapper, validator, kafka, metrics, delays::add);
 
     @Test
     @DisplayName("Agota cuatro intentos y confirma DLQ antes de retornar")
@@ -54,6 +57,10 @@ class RecordRecoveryServiceTest {
         JsonNode dlq = sent();
         assertThat(dlq.path("attempts").asInt()).isEqualTo(4);
         assertThat(dlq.path("errorCode").asText()).isEqualTo("PROCESSING_FAILED");
+        assertThat(metrics.get("events.retry").counter().count()).isEqualTo(3);
+        assertThat(metrics.get("events.dlq").tag("result", "success").counter().count()).isEqualTo(1);
+        assertThat(metrics.get("events.consume").tag("result", "error").counter().count()).isEqualTo(1);
+        assertThat(org.slf4j.MDC.get("correlationId")).isNull();
     }
 
     @Test
@@ -111,6 +118,22 @@ class RecordRecoveryServiceTest {
                 new IllegalStateException("unavailable")));
         assertThatThrownBy(() -> recovery.process(new ConsumerRecord<>("source", 0, 2, "key", new byte[] {1}),
                 "group", event -> { })).isInstanceOf(IllegalStateException.class);
+        assertThat(metrics.get("events.dlq").tag("result", "error").counter().count()).isEqualTo(1);
+        assertThat(metrics.get("events.alert.dlq_publish_failed").counter().count()).isEqualTo(1);
+        assertThat(org.slf4j.MDC.get("correlationId")).isNull();
+    }
+
+    @Test
+    @DisplayName("Propaga correlationId en MDC durante el consumo y lo limpia al terminar")
+    void propagatesCorrelationIdAndClearsMdc() throws Exception {
+        AtomicInteger seen = new AtomicInteger();
+        recovery.process(validRecord(), "group", event -> {
+            assertThat(org.slf4j.MDC.get("correlationId")).isEqualTo(event.path("correlationId").asText());
+            seen.incrementAndGet();
+        });
+        assertThat(seen).hasValue(1);
+        assertThat(metrics.get("events.consume").tag("result", "success").counter().count()).isEqualTo(1);
+        assertThat(org.slf4j.MDC.get("correlationId")).isNull();
     }
 
     @Test

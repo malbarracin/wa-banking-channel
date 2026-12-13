@@ -52,7 +52,17 @@ agregar `observability` a `SPRING_PROFILES_ACTIVE`. El servidor de administraci�
 `127.0.0.1:8081`; `MANAGEMENT_ADDRESS` y `MANAGEMENT_PORT` permiten ajustarlo. En ambientes compartidos,
 el acceso debe quedar limitado a la red de monitoreo mediante controles de infraestructura.
 
-`/actuator/prometheus` ofrece `events_publish_total` con la etiqueta `result` (`success` o `error`),
-contabilizada al confirmarse o fallar el envío. Los logs estructurados de publicación incluyen `correlationId`
-y no contienen el cuerpo del evento ni el detalle de errores. No usar identificadores de eventos como etiquetas
-de métricas.
+`/actuator/prometheus` ofrece:
+
+- `events_publish_total{result}` — publicaciones confirmadas o fallidas
+- `events_consume_total{result}` — consumos exitosos o con error
+- `events_retry_total` — reintentos transitorios antes de DLQ
+- `events_dlq_total{result}` — envíos a DLQ confirmados o fallidos
+- `events_consumer_lag{group,topic,partition}` — lag observado por grupo y partición
+- `events_alert_dlq_publish_failed_total` — alertas por fallo al publicar en DLQ
+- `events_alert_lag_sustained_total` — alertas por lag sostenido sobre el umbral
+
+Los umbrales de lag se configuran con `EVENTS_LAG_ALERT_THRESHOLD` (mensajes) y
+`EVENTS_LAG_ALERT_SUSTAINED_MS` (milisegundos). Los logs estructurados de publicación y consumo incluyen
+`correlationId` en MDC durante el registro y lo limpian al terminar; no contienen payload, secretos ni el
+detalle de excepciones. No usar identificadores de eventos como etiquetas de métricas.

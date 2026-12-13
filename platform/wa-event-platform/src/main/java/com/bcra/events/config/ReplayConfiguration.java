@@ -12,8 +12,9 @@ import java.time.Clock;
 import java.util.List;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -134,7 +135,8 @@ public class ReplayConfiguration {
     @Bean
     @ConditionalOnProperty(prefix = "events.replay", name = "enabled", havingValue = "true")
     VerificationReplayService verificationReplayService(ConsumerFactory<String, String> consumers,
-            ObjectMapper mapper, OidcSupportIdentity identity, ReplayService replay,
+            ObjectMapper mapper, OidcSupportIdentity identity,
+            @Qualifier("enabledReplayService") ReplayService replay,
             VerificationRepository repository, ReplayAuditRepository audit,
             @Value("${events.replay.verification-group:}") String group) {
         requireConfigured(group, "events.replay.verification-group");

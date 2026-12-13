@@ -1,0 +1,36 @@
+name: cd
+
+# Plantilla: deploy Helm gated hasta tener cluster y credenciales.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Ambiente (dev/prod)
+        required: true
+        default: dev
+        type: choice
+        options: [dev, prod]
+      image_tag:
+        description: Tag de imagen a desplegar
+        required: true
+        type: string
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+      - name: Deploy (requiere kubeconfig y secrets del entorno)
+        run: |
+          echo "Configurar KUBECONFIG / credenciales del cluster antes de habilitar el deploy."
+          echo "Comando previsto:"
+          echo "helm upgrade --install wa-event-platform helm/wa-event-platform \\"
+          echo "  -f helm/wa-event-platform/values-${{ inputs.environment }}.yaml \\"
+          echo "  --set image.tag=${{ inputs.image_tag }} \\"
+          echo "  -n wa-event-platform --create-namespace"
+          exit 1

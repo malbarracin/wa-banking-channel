@@ -1,0 +1,22 @@
+replicaCount: 1
+
+image:
+  tag: local
+
+env:
+  SPRING_PROFILES_ACTIVE: prod
+  SERVER_PORT: "8080"
+
+config:
+  KAFKA_BOOTSTRAP_SERVERS: kafka.kafka.svc.cluster.local:9092
+  KAFKA_TOPIC_PARTITIONS: "3"
+  KAFKA_TOPIC_REPLICATION_FACTOR: "1"
+  REPLAY_ENABLED: "false"
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    cpu: 500m
+    memory: 768Mi

@@ -1,0 +1,59 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/example/wa-event-platform
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 8080
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+probes:
+  liveness:
+    path: /actuator/health
+    initialDelaySeconds: 40
+    periodSeconds: 15
+  readiness:
+    path: /actuator/health
+    initialDelaySeconds: 20
+    periodSeconds: 10
+
+env:
+  SPRING_PROFILES_ACTIVE: prod
+  SERVER_PORT: "8080"
+
+# Valores no secretos; secretos vía secret / --set
+config:
+  KAFKA_BOOTSTRAP_SERVERS: ""
+  KAFKA_TOPIC_PARTITIONS: "3"
+  KAFKA_TOPIC_REPLICATION_FACTOR: "3"
+  KAFKA_OPERATIONAL_RETENTION_MS: "604800000"
+  KAFKA_DLQ_RETENTION_MS: "2592000000"
+  REPLAY_ENABLED: "false"
+  EVENTS_LAG_ALERT_THRESHOLD: "1000"
+  EVENTS_LAG_ALERT_SUSTAINED_MS: "60000"
+
+# Secretos: no poner valores reales. Usar --set secret.* o External Secrets.
+secret:
+  KAFKA_SASL_JAAS_CONFIG: ""
+  KAFKA_SSL_TRUSTSTORE_PASSWORD: ""
+  REPLAY_DATASOURCE_PASSWORD: ""
+  REPLAY_MIGRATION_PASSWORD: ""
+
+ingress:
+  enabled: false
+  className: ""
+  hosts: []
+  tls: []

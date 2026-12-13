@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Objects;
 
 /**
- * Authorized support replay request. The access token must be a verified OIDC bearer token; the actor is never
- * taken from a client-supplied name.
+ * Pedido de reproceso autorizado. El token debe ser un Bearer OIDC verificado; el actor nunca se toma de un
+ * nombre enviado por el cliente.
  */
 public record ReplayCommand(String accessToken, JsonNode deadLetter, String diagnosisReference) {
     public ReplayCommand {

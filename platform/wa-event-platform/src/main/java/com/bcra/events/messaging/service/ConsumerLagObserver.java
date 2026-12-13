@@ -15,7 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-/** Records consumer lag per group and partition and raises a sustained-lag alert. */
+/** Registra el lag del consumidor por grupo y partición y dispara la alerta de lag sostenido. */
 @Service
 public class ConsumerLagObserver {
 

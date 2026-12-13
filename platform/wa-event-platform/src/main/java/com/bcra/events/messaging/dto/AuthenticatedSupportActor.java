@@ -3,7 +3,7 @@ package com.bcra.events.messaging.dto;
 import java.util.Objects;
 import java.util.Set;
 
-/** Support actor taken from verified OIDC claims. */
+/** Actor de soporte obtenido de claims OIDC verificados (sujeto y roles). */
 public record AuthenticatedSupportActor(String subject, Set<String> roles) {
     public AuthenticatedSupportActor {
         Objects.requireNonNull(subject, "subject");

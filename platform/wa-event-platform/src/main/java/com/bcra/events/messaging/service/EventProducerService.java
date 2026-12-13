@@ -14,7 +14,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.stereotype.Service;
 
-/** Publishes validated operational events and exposes Kafka's delivery result. */
+/** Publica eventos operativos ya validados y expone el resultado de entrega de Kafka. */
 @Service
 public class EventProducerService {
     private static final Logger LOGGER = LoggerFactory.getLogger(EventProducerService.class);
@@ -33,7 +33,7 @@ public class EventProducerService {
         this.metrics = metrics;
     }
 
-    /** Validates an event and publishes it with its conversation key and matching headers. */
+    /** Valida el evento y lo publica con clave {@code conversationId} y headers alineados al sobre. */
     public CompletableFuture<SendResult<String, String>> publish(JsonNode event) {
         validator.validate(event);
         String type = event.path("eventType").asText();

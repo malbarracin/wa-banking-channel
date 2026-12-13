@@ -13,7 +13,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Support action for replaying the verification consumer's DLQ records. */
+/**
+ * Acción de soporte para reprocesar una entrada de DLQ del consumidor de verificación.
+ * Solo se registra si {@code events.replay.enabled=true}; no sustituye el reproceso de gateway u orquestador.
+ */
 @RestController
 @RequestMapping("/api/v1/verification-replays")
 @ConditionalOnProperty(prefix = "events.replay", name = "enabled", havingValue = "true")
@@ -24,7 +27,10 @@ public class VerificationReplayController {
         this.replay = replay;
     }
 
-    /** Replays a diagnosed entry after bearer-token authorization. */
+    /**
+     * Autoriza con Bearer OIDC y aplica el efecto idempotente sobre la posición indicada de
+     * {@code wa.message.dlq.v1}. Responde 204 si el efecto quedó aplicado o ya existía.
+     */
     @PostMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void replay(@RequestHeader("Authorization") String authorization, @Valid @RequestBody Request request) {
@@ -34,7 +40,7 @@ public class VerificationReplayController {
         replay.replay(authorization.substring(7), request.partition(), request.offset(), request.diagnosisReference());
     }
 
-    /** Location of the DLQ record and support diagnosis. */
+    /** Coordenadas de la entrada en DLQ y referencia de diagnóstico del ticket de soporte. */
     public record Request(@PositiveOrZero int partition, @PositiveOrZero long offset,
             @NotBlank String diagnosisReference) {
     }

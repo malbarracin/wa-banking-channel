@@ -25,7 +25,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
-/** Processes one record synchronously; the caller may commit its offset only after this method returns. */
+/**
+ * Procesa un registro de forma síncrona (reintentos bloqueantes y DLQ). Quien llama solo puede confirmar el
+ * offset después de que este método retorne sin dejar el registro pendiente.
+ */
 @Service
 public class RecordRecoveryService {
     private static final Logger LOG = LoggerFactory.getLogger(RecordRecoveryService.class);

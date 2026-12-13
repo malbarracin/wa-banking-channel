@@ -3,7 +3,7 @@ package com.bcra.events.messaging.dto;
 import java.time.Instant;
 import java.util.Objects;
 
-/** Immutable audit row for a support replay attempt. Does not carry payloads or secrets. */
+/** Fila inmutable de auditoría de un intento de reproceso. No incluye payload ni secretos. */
 public record ReplayAuditEntry(
         Instant recordedAt,
         String actorSubject,

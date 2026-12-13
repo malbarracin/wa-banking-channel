@@ -14,7 +14,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.kafka.core.ConsumerFactory;
 
-/** Replays a specific DLQ entry into the verification consumer's durable effect. */
+/** Reprocesa una entrada concreta de DLQ aplicando el efecto durable del consumidor de verificación. */
 public class VerificationReplayService {
     private static final String DLQ = "wa.message.dlq.v1";
     private final ConsumerFactory<String, String> consumers;
@@ -37,7 +37,7 @@ public class VerificationReplayService {
         this.group = group;
     }
 
-    /** Authorizes support, retrieves one DLQ record and applies the verification consumer's idempotent effect. */
+    /** Autoriza a soporte, lee un registro de DLQ y aplica el efecto idempotente del consumidor de verificación. */
     public void replay(String token, int partition, long offset, String diagnosis) {
         var actor = identity.authenticate(token);
         if (partition < 0 || offset < 0 || diagnosis == null || diagnosis.isBlank()) {

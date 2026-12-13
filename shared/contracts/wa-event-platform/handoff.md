@@ -170,9 +170,15 @@ La plataforma no implementa conversación, webhooks ni reglas de negocio del ban
 | [`shared/contracts/events/*.schema.json`](../events/) | Esquemas versionados (sobre + cuatro topics) |
 | [`shared/contracts/events/examples/`](../events/examples/) | Ejemplos válidos e inválidos |
 | `platform/wa-event-platform/` | Implementación, `.env.example`, compose KRaft local, ACL operativa |
+| `platform/wa-event-platform/README.md` | Arranque, configuración, topics y verificación |
+| `platform/wa-event-platform/AGENTS.md` | Guía para quien mantiene el componente |
 | `platform/wa-event-platform/config/acl.md` | Identidades, permisos y verificación de denegación |
 | `platform/wa-event-platform/config/kafka-shared.properties` | Plantilla TLS/SASL para nodos del piloto compartido |
+| [`delivery/api.md`](../../delivery/api.md) | Actuator, reproceso ops y uso del transporte |
+| [`delivery/architecture-overview.md`](../../delivery/architecture-overview.md) | Capas y flujo de un evento |
+| [`delivery/qa-manual.md`](../../delivery/qa-manual.md) | Cómo verificar sin API de negocio |
+| [`delivery/devops-local.md`](../../delivery/devops-local.md) | Docker, Helm y CI |
 
 ## Fuera de este handoff
 
-README de producto ampliado, Dockerfile y pipeline de CI los documenta el equipo de documentación / DevOps. Este archivo es la fuente de integración por contrato para consumidores de la plataforma.
+No hay OpenAPI ni colecciones Postman/Bruno de dominio: no existe API REST de negocio. Este archivo es la fuente de integración por contrato para consumidores de la plataforma; el detalle operativo y de arranque está en el README del componente y en `delivery/`.

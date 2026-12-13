@@ -16,8 +16,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Authorized DLQ replay for support. Preserves original identifiers, revalidates the contract and relies on the
- * caller's idempotent effect. Subsequent replay does not restore effect order across the conversation.
+ * Reproceso autorizado de DLQ para soporte. Conserva identificadores originales, revalida el contrato y delega
+ * el efecto idempotente al llamador. Un reproceso posterior no restaura el orden de efectos de la conversación.
  */
 public class ReplayService {
     private static final Logger LOG = LoggerFactory.getLogger(ReplayService.class);

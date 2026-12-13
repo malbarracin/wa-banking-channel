@@ -11,7 +11,8 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 
 /**
- * Resolves the support actor from a verified OIDC access token. A bare actor name is never accepted as identity.
+ * Resuelve el actor de soporte desde un access token OIDC verificado. Un nombre de actor suelto nunca cuenta
+ * como identidad.
  */
 public class OidcSupportIdentity {
     private final JwtDecoder jwtDecoder;
@@ -25,7 +26,7 @@ public class OidcSupportIdentity {
         }
     }
 
-    /** Decodes and authorizes the bearer token; rejects missing role or invalid tokens. */
+    /** Decodifica y autoriza el Bearer; rechaza tokens inválidos o sin el rol de soporte. */
     public AuthenticatedSupportActor authenticate(String accessToken) {
         Objects.requireNonNull(accessToken, "accessToken");
         try {

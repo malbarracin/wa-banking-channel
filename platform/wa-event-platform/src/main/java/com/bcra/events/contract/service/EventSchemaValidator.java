@@ -10,7 +10,7 @@ import java.io.InputStream;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 
-/** Validates operational events against the packaged, versioned contract catalog. */
+/** Valida eventos operativos contra el catálogo de contratos versionados empaquetado en el classpath. */
 @Service
 public class EventSchemaValidator {
     private static final Map<String, String> SCHEMAS = Map.of(
@@ -24,7 +24,7 @@ public class EventSchemaValidator {
         this.mapper = mapper;
     }
 
-    /** Rejects unknown contracts and invalid event envelopes or payloads. */
+    /** Rechaza contratos desconocidos y sobres o payloads que no cumplen el esquema. */
     public void validate(JsonNode event) {
         if (event == null || !event.path("eventType").isTextual() || !event.path("eventVersion").isIntegralNumber()) {
             throw new IllegalArgumentException("Invalid event contract");

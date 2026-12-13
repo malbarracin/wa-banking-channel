@@ -10,6 +10,7 @@ spring:
       properties:
         enable.idempotence: true
     consumer:
+      enable-auto-commit: false
       properties:
         allow.auto.create.topics: false
 events:
@@ -18,6 +19,20 @@ events:
     replication-factor: ${KAFKA_TOPIC_REPLICATION_FACTOR:1}
     operational-retention-ms: ${KAFKA_OPERATIONAL_RETENTION_MS:604800000}
     dlq-retention-ms: ${KAFKA_DLQ_RETENTION_MS:2592000000}
+  replay:
+    enabled: ${REPLAY_ENABLED:false}
+    verification-group: ${REPLAY_VERIFICATION_GROUP:}
+    oidc:
+      issuer-uri: ${REPLAY_OIDC_ISSUER_URI:}
+      audience: ${REPLAY_OIDC_AUDIENCE:}
+      support-role: ${REPLAY_SUPPORT_ROLE:support-replay}
+    datasource:
+      url: ${REPLAY_DATASOURCE_URL:}
+      username: ${REPLAY_DATASOURCE_USERNAME:}
+      password: ${REPLAY_DATASOURCE_PASSWORD:}
+    migration:
+      username: ${REPLAY_MIGRATION_USERNAME:}
+      password: ${REPLAY_MIGRATION_PASSWORD:}
 server:
   port: ${SERVER_PORT:8080}
   error:

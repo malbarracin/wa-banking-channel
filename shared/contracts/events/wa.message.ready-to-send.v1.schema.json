@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "wa.message.ready-to-send.v1.schema.json",
+  "title": "wa.message.ready-to-send.v1 — payload provisional",
+  "allOf": [
+    {
+      "$ref": "event-envelope.v1.schema.json"
+    },
+    {
+      "properties": {
+        "eventType": {
+          "const": "MessageReadyToSend"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "testValue": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "testValue"
+          ]
+        }
+      }
+    }
+  ]
+}

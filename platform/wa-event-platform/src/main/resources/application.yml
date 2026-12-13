@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: wa-event-platform
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-stacktrace: never
+    include-message: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+logging:
+  structured:
+    format:
+      console: ecs

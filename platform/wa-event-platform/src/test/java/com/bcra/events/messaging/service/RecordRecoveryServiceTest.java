@@ -1,0 +1,131 @@
+package com.bcra.events.messaging.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bcra.events.contract.service.EventSchemaValidator;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.networknt.schema.JsonSchemaFactory;
+import com.networknt.schema.SpecVersion;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.kafka.core.KafkaTemplate;
+
+class RecordRecoveryServiceTest {
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final EventSchemaValidator validator = new EventSchemaValidator(mapper);
+    @SuppressWarnings("unchecked")
+    private final KafkaTemplate<String, String> kafka = mock(KafkaTemplate.class);
+    private final List<Long> delays = new ArrayList<>();
+    private final RecordRecoveryService recovery = new RecordRecoveryService(mapper, validator, kafka, delays::add);
+
+    @Test
+    @DisplayName("Agota cuatro intentos y confirma DLQ antes de retornar")
+    void retriesAndPublishes() throws Exception {
+        when(kafka.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.completedFuture(null));
+        AtomicInteger calls = new AtomicInteger();
+        recovery.process(validRecord(), "group", event -> {
+            calls.incrementAndGet();
+            throw new IllegalStateException("transient");
+        });
+        assertThat(calls).hasValue(4);
+        assertThat(delays).containsExactly(1000L, 5000L, 30000L);
+        JsonNode dlq = sent();
+        assertThat(dlq.path("attempts").asInt()).isEqualTo(4);
+        assertThat(dlq.path("errorCode").asText()).isEqualTo("PROCESSING_FAILED");
+    }
+
+    @Test
+    @DisplayName("Envía bytes inválidos directamente a DLQ")
+    void invalidGoesDirectlyToDlq() throws Exception {
+        when(kafka.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.completedFuture(null));
+        AtomicInteger calls = new AtomicInteger();
+        byte[] bytes = {(byte) 0xff, 0x01};
+        recovery.process(new ConsumerRecord<>("source", 0, 5, "key", bytes), "group", event -> calls.incrementAndGet());
+        assertThat(calls).hasValue(0);
+        assertThat(delays).isEmpty();
+        JsonNode deadLetter = sent();
+        assertThat(Base64.getDecoder().decode(deadLetter.path("originalBase64").asText())).isEqualTo(bytes);
+        var schema = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(Files.readAllBytes(Path.of(
+                "../../shared/contracts/events/wa.message.dlq.v1.schema.json")));
+        schema.remove("$id");
+        assertThat(JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7).getSchema(schema).validate(deadLetter))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("No retorna para confirmar el offset cuando falla DLQ")
+    void failureLeavesOffsetPending() {
+        when(kafka.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.failedFuture(
+                new IllegalStateException("unavailable")));
+        assertThatThrownBy(() -> recovery.process(new ConsumerRecord<>("source", 0, 2, "key", new byte[] {1}),
+                "group", event -> { })).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("El fallo de DLQ reposiciona el registro y no confirma su offset")
+    void seeksWithoutCommittingOnDlqFailure() {
+        when(kafka.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.failedFuture(
+                new IllegalStateException("unavailable")));
+        @SuppressWarnings("unchecked")
+        Consumer<String, byte[]> consumer = mock(Consumer.class);
+        ConsumerRecord<String, byte[]> record = new ConsumerRecord<>("source", 0, 2, "key", new byte[] {1});
+        assertThatThrownBy(() -> recovery.processAndCommit(consumer, record, "group", event -> { }))
+                .isInstanceOf(IllegalStateException.class);
+        verify(consumer).seek(new TopicPartition("source", 0), 2);
+        verify(consumer, never()).commitSync(anyMap());
+    }
+
+    @Test
+    @DisplayName("Confirma el offset solo tras la confirmación de DLQ")
+    void commitsAfterDlqAcknowledgement() {
+        CompletableFuture<org.springframework.kafka.support.SendResult<String, String>> ack = new CompletableFuture<>();
+        when(kafka.send(any(ProducerRecord.class))).thenReturn(ack);
+        @SuppressWarnings("unchecked")
+        Consumer<String, byte[]> consumer = mock(Consumer.class);
+        ConsumerRecord<String, byte[]> record = new ConsumerRecord<>("source", 0, 2, "key", new byte[] {1});
+        ack.complete(null);
+        recovery.processAndCommit(consumer, record, "group", event -> { });
+        verify(consumer).commitSync(java.util.Map.of(new TopicPartition("source", 0), new OffsetAndMetadata(3)));
+    }
+
+    private ConsumerRecord<String, byte[]> validRecord() throws Exception {
+        byte[] bytes = Files.readAllBytes(Path.of("../../shared/contracts/events/examples/wa.message.received.v1.valid.json"));
+        JsonNode event = mapper.readTree(bytes);
+        ConsumerRecord<String, byte[]> record = new ConsumerRecord<>("source", 0, 2,
+                event.path("conversationId").asText(), bytes);
+        for (String name : new String[] {"correlationId", "eventType", "eventVersion"}) {
+            record.headers().add(name, event.path(name).asText().getBytes(StandardCharsets.UTF_8));
+        }
+        return record;
+    }
+
+    private JsonNode sent() throws Exception {
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<ProducerRecord<String, String>> captor = ArgumentCaptor.forClass(ProducerRecord.class);
+        verify(kafka).send(captor.capture());
+        assertThat(captor.getValue().topic()).isEqualTo("wa.message.dlq.v1");
+        return mapper.readTree(captor.getValue().value());
+    }
+}

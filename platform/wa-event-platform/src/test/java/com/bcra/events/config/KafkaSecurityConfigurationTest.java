@@ -50,6 +50,37 @@ class KafkaSecurityConfigurationTest {
                 .containsEntry("auto.create.topics.enable", "false");
     }
 
+    @Test
+    @DisplayName("Los tres listeners compartidos usan SASL sobre TLS y secretos externos")
+    void sharedNodeSecuresEveryListener() throws IOException {
+        Properties properties = new Properties();
+        try (var reader = Files.newBufferedReader(Path.of("config/kafka-shared.properties"))) {
+            properties.load(reader);
+        }
+
+        assertThat(properties)
+                .containsEntry("listener.security.protocol.map", "CLIENT:SASL_SSL,INTERNAL:SASL_SSL,CONTROLLER:SASL_SSL")
+                .containsEntry("inter.broker.listener.name", "INTERNAL")
+                .containsEntry("controller.listener.names", "CONTROLLER")
+                .containsEntry("sasl.enabled.mechanisms", "SCRAM-SHA-512")
+                .containsEntry("sasl.mechanism.inter.broker.protocol", "SCRAM-SHA-512")
+                .containsEntry("sasl.mechanism.controller.protocol", "SCRAM-SHA-512")
+                .containsEntry("ssl.endpoint.identification.algorithm", "https")
+                .containsEntry("ssl.keystore.password", "${KAFKA_SSL_KEYSTORE_PASSWORD}")
+                .containsEntry("ssl.truststore.password", "${KAFKA_SSL_TRUSTSTORE_PASSWORD}")
+                .containsEntry("listener.name.client.scram-sha-512.sasl.jaas.config", "${KAFKA_CLIENT_LISTENER_JAAS}")
+                .containsEntry("listener.name.internal.scram-sha-512.sasl.jaas.config", "${KAFKA_INTERNAL_LISTENER_JAAS}")
+                .containsEntry("listener.name.controller.scram-sha-512.sasl.jaas.config", "${KAFKA_CONTROLLER_LISTENER_JAAS}");
+    }
+
+    @Test
+    @DisplayName("El puerto local de Kafka se publica solo en loopback")
+    void localBrokerBindsOnlyToLoopback() {
+        Properties properties = yaml("compose.kafka.yml");
+
+        assertThat(properties).containsEntry("services.kafka.ports[0]", "127.0.0.1:${KAFKA_HOST_PORT:-9092}:9092");
+    }
+
     private Properties yaml(String path) {
         YamlPropertiesFactoryBean factory = new YamlPropertiesFactoryBean();
         factory.setResources(new FileSystemResource(path));

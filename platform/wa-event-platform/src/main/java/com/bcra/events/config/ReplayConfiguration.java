@@ -5,18 +5,22 @@ import com.bcra.events.messaging.repository.JdbcReplayAuditRepository;
 import com.bcra.events.messaging.repository.ReplayAuditRepository;
 import com.bcra.events.messaging.service.OidcSupportIdentity;
 import com.bcra.events.messaging.service.ReplayService;
+import com.bcra.events.messaging.service.VerificationReplayService;
+import com.bcra.events.verification.repository.VerificationRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.util.List;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
@@ -100,6 +104,22 @@ public class ReplayConfiguration {
             OidcSupportIdentity identity,
             ReplayAuditRepository audit) {
         return new ReplayService(mapper, validator, identity, audit, Clock.systemUTC(), true);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "events.replay", name = "enabled", havingValue = "true")
+    VerificationRepository verificationRepository(JdbcTemplate replayJdbcTemplate, Flyway replayFlyway) {
+        return new VerificationRepository(replayJdbcTemplate);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "events.replay", name = "enabled", havingValue = "true")
+    VerificationReplayService verificationReplayService(ConsumerFactory<String, String> consumers,
+            ObjectMapper mapper, OidcSupportIdentity identity, ReplayService replay,
+            VerificationRepository repository, ReplayAuditRepository audit,
+            @Value("${events.replay.verification-group:}") String group) {
+        requireConfigured(group, "events.replay.verification-group");
+        return new VerificationReplayService(consumers, mapper, identity, replay, repository, audit, group);
     }
 
     @Bean

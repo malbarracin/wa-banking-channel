@@ -21,6 +21,7 @@ events:
     dlq-retention-ms: ${KAFKA_DLQ_RETENTION_MS:2592000000}
   replay:
     enabled: ${REPLAY_ENABLED:false}
+    verification-group: ${REPLAY_VERIFICATION_GROUP:}
     oidc:
       issuer-uri: ${REPLAY_OIDC_ISSUER_URI:}
       audience: ${REPLAY_OIDC_AUDIENCE:}

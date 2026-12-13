@@ -57,6 +57,36 @@ class RecordRecoveryServiceTest {
     }
 
     @Test
+    @DisplayName("Un fallo transitorio recuperado aplica el efecto sin publicar en DLQ")
+    void transientFailureThenSuccessDoesNotPublishToDlq() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+
+        recovery.process(validRecord(), "group", event -> {
+            if (calls.incrementAndGet() == 1) {
+                throw new IllegalStateException("transient");
+            }
+        });
+
+        assertThat(calls).hasValue(2);
+        assertThat(delays).containsExactly(1000L);
+        verify(kafka, never()).send(any(ProducerRecord.class));
+    }
+
+    @Test
+    @DisplayName("Un JSON que incumple el esquema se envía directamente a DLQ")
+    void schemaViolationGoesDirectlyToDlq() throws Exception {
+        when(kafka.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.completedFuture(null));
+        AtomicInteger calls = new AtomicInteger();
+
+        recovery.process(new ConsumerRecord<>("source", 0, 5, "key", "{}".getBytes(StandardCharsets.UTF_8)),
+                "group", event -> calls.incrementAndGet());
+
+        assertThat(calls).hasValue(0);
+        assertThat(delays).isEmpty();
+        assertThat(sent().path("errorCode").asText()).isEqualTo("INVALID_EVENT");
+    }
+
+    @Test
     @DisplayName("Envía bytes inválidos directamente a DLQ")
     void invalidGoesDirectlyToDlq() throws Exception {
         when(kafka.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.completedFuture(null));

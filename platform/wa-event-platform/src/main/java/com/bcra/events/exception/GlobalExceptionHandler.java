@@ -16,6 +16,10 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(SecurityException.class)
+    public ResponseEntity<ErrorResponse> forbidden(SecurityException exception) {
+        return build(HttpStatus.FORBIDDEN, ErrorCode.BAD_REQUEST, "Acceso denegado", List.of());
+    }
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> validation(MethodArgumentNotValidException exception) {
         List<FieldError> details = exception.getBindingResult().getFieldErrors().stream()

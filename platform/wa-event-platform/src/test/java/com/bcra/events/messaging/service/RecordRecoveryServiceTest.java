@@ -161,6 +161,8 @@ class RecordRecoveryServiceTest {
         verify(kafka, never()).send(any(ProducerRecord.class));
         verify(consumer).seek(new TopicPartition("source", 0), 2);
         verify(consumer, never()).commitSync(anyMap());
+        assertThat(metrics.get("events.dlq").tag("result", "error").counter().count()).isEqualTo(1);
+        assertThat(metrics.get("events.alert.dlq_publish_failed").counter().count()).isEqualTo(1);
     }
 
     @Test
